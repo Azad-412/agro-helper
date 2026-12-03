@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# SQLite runtime database files
+data/*.sqlite
+data/*.sqlite-journal
+
+# Environment files & secrets
+.env
+.env.local
+.env.*.local
+
+# Git & testing
+.git/
+.gitignore
+test/
+*.log
