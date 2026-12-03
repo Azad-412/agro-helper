@@ -1,0 +1,353 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  farmer
+  expert
+  admin
+}
+
+enum AccountStatus {
+  active
+  inactive
+  pending
+  rejected
+}
+
+enum ExpertVerificationStatus {
+  pending
+  verified
+  rejected
+}
+
+enum ProblemStatus {
+  new
+  in_progress
+  resolved
+}
+
+enum ProblemPriority {
+  high
+  medium
+  normal
+}
+
+enum TicketStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+enum TicketPriority {
+  high
+  medium
+  normal
+}
+
+model User {
+  id                String         @id @default(uuid())
+  name              String
+  username          String?        @unique
+  phone             String?        @unique
+  email             String?        @unique
+  passwordHash      String
+  role              Role           @default(farmer)
+  accountStatus     AccountStatus  @default(active)
+  preferredLanguage String         @default("bn")
+  division          String?
+  district          String?
+  upazila           String?
+  unionVillage      String?
+  avatarUrl         String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  farmerProfile     FarmerProfile?
+  expertProfile     ExpertProfile?
+  submittedProblems Problem[]      @relation("FarmerProblems")
+  assignedProblems  Problem[]      @relation("ExpertProblems")
+  prescriptions     Prescription[]
+  supportTickets    SupportTicket[]
+  userFeedbacks     UserFeedback[]
+  auditLogs         AuditLog[]
+
+  @@map("users")
+}
+
+model FarmerProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farmDetails String?
+  mainCrops   String?  // JSON stringified array of crops
+  landSize    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("farmer_profiles")
+}
+
+model ExpertProfile {
+  id               String                   @id @default(uuid())
+  userId           String                   @unique
+  user             User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualifications   String?
+  specialization   String?
+  currentRoleOrg   String?
+  yearsExperience  Int                      @default(0)
+  credentials      String?
+  cropExpertise    String?                  // JSON stringified array of crops
+  status           ExpertVerificationStatus @default(pending)
+  rejectionReason  String?
+  verifiedAt       DateTime?
+  rating           Float                    @default(5.0)
+  totalSolvedCases Int                      @default(0)
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+
+  @@map("expert_profiles")
+}
+
+model CropCategory {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  nameBn      String
+  nameEn      String
+  description String?
+  icon        String?
+  orderIndex  Int      @default(0)
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  crops       Crop[]
+
+  @@map("crop_categories")
+}
+
+model Crop {
+  id              String       @id @default(uuid())
+  nameBn          String
+  nameEn          String
+  scientificName  String?
+  categorySlug    String
+  category        CropCategory @relation(fields: [categorySlug], references: [slug], onDelete: Restrict)
+  season          String?
+  idealSoil       String?
+  irrigation      String?
+  fertilizer      String?
+  pestManagement  String?
+  imageUrl        String?
+  varietiesCount  Int          @default(0)
+  status          String       @default("active")
+  viewsCount      Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  problems        Problem[]
+
+  @@map("crops")
+}
+
+model Problem {
+  id                 String           @id @default(uuid())
+  farmerId           String
+  farmer             User             @relation("FarmerProblems", fields: [farmerId], references: [id], onDelete: Restrict)
+  cropId             String?
+  crop               Crop?            @relation(fields: [cropId], references: [id], onDelete: SetNull)
+  cropName           String
+  title              String
+  description        String           @db.Text
+  category           String
+  status             ProblemStatus    @default(new)
+  priority           ProblemPriority  @default(normal)
+  imageUrl           String?
+  assignedExpertId   String?
+  assignedExpert     User?            @relation("ExpertProblems", fields: [assignedExpertId], references: [id], onDelete: SetNull)
+  solutionNote       String?          @db.Text
+  resolvedAt         DateTime?
+  submittedAt        DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  timeline           ProblemTimeline[]
+  prescriptions      Prescription[]
+
+  @@map("problems")
+}
+
+model ProblemTimeline {
+  id        String   @id @default(uuid())
+  problemId String
+  problem   Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  action    String
+  actor     String
+  note      String?
+  timestamp DateTime @default(now())
+
+  @@map("problem_timeline")
+}
+
+model Prescription {
+  id             String   @id @default(uuid())
+  problemId      String
+  problem        Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  expertId       String
+  expert         User     @relation(fields: [expertId], references: [id], onDelete: Restrict)
+  diagnosis      String   @db.Text
+  advice         String   @db.Text
+  medicines      String?  @db.Text // JSON list of recommended fertilizers/pesticides
+  preventionTips String?  @db.Text
+  followUpDate   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("prescriptions")
+}
+
+model Content {
+  id          String   @id @default(uuid())
+  title       String
+  slug        String   @unique
+  category    String
+  excerpt     String?  @db.Text
+  content     String   @db.Text
+  author      String
+  status      String   @default("published")
+  imageUrl    String?
+  tags        String?  // JSON array
+  viewsCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("contents")
+}
+
+model Notification {
+  id            String   @id @default(uuid())
+  title         String
+  message       String   @db.Text
+  recipientType String   // all, farmers, experts, specific
+  type          String   // warning, advisory, system, general
+  status        String   @default("sent")
+  isRead        Boolean  @default(false)
+  sentAt        DateTime?
+  scheduledFor  DateTime?
+  deliveryCount Int      @default(0)
+  successRate   String?
+  createdAt     DateTime @default(now())
+
+  @@map("notifications")
+}
+
+model FaqCategory {
+  id         String   @id @default(uuid())
+  nameBn     String
+  nameEn     String
+  orderIndex Int      @default(0)
+  status     String   @default("active")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  faqs       Faq[]
+
+  @@map("faq_categories")
+}
+
+model Faq {
+  id           String       @id @default(uuid())
+  categoryId   String
+  category     FaqCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  categoryName String
+  questionBn   String       @db.Text
+  questionEn   String?      @db.Text
+  answerBn     String       @db.Text
+  answerEn     String?      @db.Text
+  targetRole   String       @default("all") // all, farmer, expert
+  status       String       @default("published")
+  orderIndex   Int          @default(0)
+  helpfulCount Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@map("faqs")
+}
+
+model SupportTicket {
+  id             String           @id @default(uuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userName       String
+  userRole       String
+  userPhone      String?
+  userEmail      String?
+  subject        String
+  description    String           @db.Text
+  category       String
+  priority       TicketPriority   @default(normal)
+  status         TicketStatus     @default(open)
+  resolutionNote String?          @db.Text
+  resolvedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  timeline       SupportTimeline[]
+
+  @@map("support_tickets")
+}
+
+model SupportTimeline {
+  id        String        @id @default(uuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  action    String
+  actor     String
+  note      String?
+  timestamp DateTime      @default(now())
+
+  @@map("support_timeline")
+}
+
+model UserFeedback {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userName       String
+  userRole       String
+  userLocation   String?
+  rating         Int      @default(5)
+  message        String   @db.Text
+  needsAttention Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@map("user_feedbacks")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  title       String
+  description String   @db.Text
+  category    String
+  level       String   @default("info") // info, success, warning, error
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName   String
+  targetName  String?
+  targetId    String?
+  ipAddress   String?
+  userAgent   String?
+  timestamp   DateTime @default(now())
+
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id        String   @id @default("global_config")
+  category  String   // general, security, notifications, appearance
+  config    String   @db.Text // JSON stringified settings config
+  updatedBy String?
+  updatedAt DateTime @default(now())
+
+  @@map("system_settings")
+}
