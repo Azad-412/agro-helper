@@ -1,0 +1,108 @@
+# ==============================================================================
+# AgroHelper - Production Multi-Container Orchestration (Phase 12)
+# Services: MySQL Database, Node.js Express Backend, Nginx React Frontend
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Relational Database: MySQL 8.x
+  # ----------------------------------------------------------------------------
+  mysql:
+    image: mysql:8.4
+    container_name: agrohelper-mysql
+    restart: unless-stopped
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-agrohelper_root_secure_pass_2026}
+      MYSQL_DATABASE: ${DB_NAME:-agrohelper}
+      MYSQL_USER: ${DB_USER:-agro_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-agro_pass_2026}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    ports:
+      - "${DB_PORT_BIND:-3306}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - agrohelper-network
+
+  # ----------------------------------------------------------------------------
+  # 2. REST API & Business Logic: Node.js / Express
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: agrohelper-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      USE_MYSQL: "true"
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-agro_user}
+      DB_PASSWORD: ${DB_PASSWORD:-agro_pass_2026}
+      DB_NAME: ${DB_NAME:-agrohelper}
+      JWT_SECRET: ${JWT_SECRET:-agrohelper_jwt_secret_production_ready_phase11_2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost,http://localhost:80,http://127.0.0.1,http://frontend}
+      RATE_LIMIT_WINDOW_MS: 900000
+      RATE_LIMIT_MAX_REQUESTS: 1000
+    ports:
+      - "${BACKEND_PORT_BIND:-5000}:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:5000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - agrohelper-network
+
+  # ----------------------------------------------------------------------------
+  # 3. Web UI & Reverse Proxy: Nginx + React Single Page App
+  # ----------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: agrohelper-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - agrohelper-network
+
+# ------------------------------------------------------------------------------
+# Persistent Storage Volumes
+# ------------------------------------------------------------------------------
+volumes:
+  mysql_data:
+    name: agrohelper_mysql_data
+
+# ------------------------------------------------------------------------------
+# Isolated Bridge Network
+# ------------------------------------------------------------------------------
+networks:
+  agrohelper-network:
+    name: agrohelper_network
+    driver: bridge

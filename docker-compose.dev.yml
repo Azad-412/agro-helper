@@ -1,0 +1,46 @@
+# ==============================================================================
+# AgroHelper - Development Multi-Container Orchestration
+# Supports volume mounting and local development environment
+# ==============================================================================
+
+services:
+  backend-dev:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: agrohelper-backend-dev
+    restart: unless-stopped
+    volumes:
+      - ./server/src:/app/src
+      - ./server/data:/app/data
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      USE_MYSQL: "false" # Uses embedded SQLite engine for zero-dependency dev
+      JWT_SECRET: dev_secret_agrohelper_2026
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: http://localhost:5173,http://localhost:80
+    ports:
+      - "5000:5000"
+    networks:
+      - agrohelper-dev-network
+
+  frontend-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: agrohelper-frontend-dev
+    restart: unless-stopped
+    depends_on:
+      - backend-dev
+    ports:
+      - "8080:80"
+    networks:
+      - agrohelper-dev-network
+
+networks:
+  agrohelper-dev-network:
+    name: agrohelper_dev_network
+    driver: bridge
