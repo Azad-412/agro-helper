@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import * as settingsService from '../services/settingsService.js';
+import { uploadFileToCloudinary } from '../services/cloudinaryService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { validateSvgSafety } from '../middleware/logoUpload.js';
@@ -113,10 +114,11 @@ export async function uploadLogo(req: AuthenticatedRequest, res: Response, next:
       }
     }
 
-    const relativeUrl = `/uploads/branding/${file.filename}`;
+    const cloudUrl = await uploadFileToCloudinary(file.path, 'agrohelper/branding', file.mimetype, true);
+    const logoUrl = cloudUrl || `/uploads/branding/${file.filename}`;
     const adminActorName = req.user?.name || 'আজাদ (সিস্টেম অ্যাডমিন)';
 
-    const updatedBranding = await settingsService.updatePlatformLogo(relativeUrl, adminActorName);
+    const updatedBranding = await settingsService.updatePlatformLogo(logoUrl, adminActorName);
     successResponse(res, updatedBranding, 'প্ল্যাটফর্মের নতুন গ্লোবাল লোগো সফলভাবে আপলোড ও কার্যকর করা হয়েছে।', 201);
   } catch (err: any) {
     next(err);

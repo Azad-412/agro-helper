@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { aiService } from '../services/aiService.js';
+import { isRemoteUrl } from '../services/cloudinaryService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -93,6 +94,11 @@ export async function getAttachment(req: AuthenticatedRequest, res: Response): P
 
     if (result.status === 'NOT_FOUND' || !result.attachment) {
       errorResponse(res, 'সংযুক্তি খুঁজে পাওয়া যায়নি।', 404);
+      return;
+    }
+
+    if (isRemoteUrl(result.attachment.file_path)) {
+      res.redirect(302, result.attachment.file_path);
       return;
     }
 

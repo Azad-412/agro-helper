@@ -40,5 +40,10 @@ export const config = {
     model: process.env.AI_MODEL || 'gemini-3.5-flash',
     temperature: parseFloat(process.env.AI_TEMPERATURE || '0.3'),
     maxTokens: parseInt(process.env.AI_MAX_TOKENS || '1024', 10)
+  },
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || ''
   }
 };
