@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as problemService from '../services/problemService.js';
+import { uploadFileToCloudinary } from '../services/cloudinaryService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 
@@ -91,8 +92,9 @@ export async function uploadProblemImage(req: AuthenticatedRequest, res: Respons
       return;
     }
 
-    const relativeUrl = `/uploads/problems/${file.filename}`;
-    successResponse(res, { imageUrl: relativeUrl, filename: file.filename }, 'আক্রান্ত ফসলের ছবি সফলভাবে আপলোড হয়েছে।', 201);
+    const cloudUrl = await uploadFileToCloudinary(file.path, 'agrohelper/problems', file.mimetype, true);
+    const imageUrl = cloudUrl || `/uploads/problems/${file.filename}`;
+    successResponse(res, { imageUrl, filename: file.filename }, 'আক্রান্ত ফসলের ছবি সফলভাবে আপলোড হয়েছে।', 201);
   } catch (err: any) {
     next(err);
   }

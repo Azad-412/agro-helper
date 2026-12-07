@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { AuthenticatedRequest } from '../middleware/auth.js';
 import { diagnosisService } from '../services/diagnosisService.js';
+import { isRemoteUrl } from '../services/cloudinaryService.js';
 import { successResponse, errorResponse } from '../utils/response.js';
 
 /**
@@ -448,6 +449,11 @@ export async function getImage(req: AuthenticatedRequest, res: Response): Promis
 
     if (result.status === 'NOT_FOUND' || !result.filePath) {
       errorResponse(res, 'ছবি পাওয়া যায়নি।', 404);
+      return;
+    }
+
+    if (isRemoteUrl(result.filePath)) {
+      res.redirect(302, result.filePath);
       return;
     }
 

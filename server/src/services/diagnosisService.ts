@@ -1,6 +1,7 @@
 import { query, queryOne, execute } from '../database/connection.js';
 import { config } from '../config/env.js';
 import { logAdminActivity } from './auditService.js';
+import { uploadFileToCloudinary, isRemoteUrl, fetchRemoteBuffer } from './cloudinaryService.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -202,11 +203,13 @@ export const diagnosisService = {
       ]
     );
 
-    // 2. Insert Images
+    // 2. Insert Images (upload to Cloudinary if configured, fallback to local disk)
     const caseImages: DiagnosisCaseImage[] = [];
     if (Array.isArray(files) && files.length > 0) {
       for (const f of files) {
         const imgId = crypto.randomUUID();
+        const cloudUrl = await uploadFileToCloudinary(f.path, 'agrohelper/diagnosis', f.mimetype, true);
+        const storedPath = cloudUrl || f.path;
         await execute(
           `INSERT INTO diagnosis_case_images (
             id, case_id, original_filename, stored_filename, file_path, file_size, mime_type, created_at
@@ -216,7 +219,7 @@ export const diagnosisService = {
             caseId,
             f.originalname,
             f.filename,
-            f.path,
+            storedPath,
             f.size,
             f.mimetype,
             now
@@ -227,7 +230,7 @@ export const diagnosisService = {
           case_id: caseId,
           original_filename: f.originalname,
           stored_filename: f.filename,
-          file_path: f.path,
+          file_path: storedPath,
           file_size: f.size,
           mime_type: f.mimetype,
           created_at: now,
@@ -340,8 +343,13 @@ You MUST reply with a clean, valid JSON object matching this exact schema:
       parts.push({ text: promptText });
 
       for (const img of images) {
-        if (fs.existsSync(img.file_path)) {
-          const fileBuf = fs.readFileSync(img.file_path);
+        let fileBuf: Buffer | null = null;
+        if (isRemoteUrl(img.file_path)) {
+          fileBuf = await fetchRemoteBuffer(img.file_path);
+        } else if (fs.existsSync(img.file_path)) {
+          fileBuf = fs.readFileSync(img.file_path);
+        }
+        if (fileBuf) {
           parts.push({
             inlineData: {
               mimeType: img.mime_type,
@@ -1096,6 +1104,8 @@ You MUST reply with a clean, valid JSON object matching this exact schema:
     if (Array.isArray(files) && files.length > 0) {
       for (const f of files) {
         const imgId = crypto.randomUUID();
+        const cloudUrl = await uploadFileToCloudinary(f.path, 'agrohelper/diagnosis', f.mimetype, true);
+        const storedPath = cloudUrl || f.path;
         await execute(
           `INSERT INTO diagnosis_followup_images (
             id, followup_id, case_id, original_filename, stored_filename, file_path, file_size, mime_type, created_at
@@ -1106,7 +1116,7 @@ You MUST reply with a clean, valid JSON object matching this exact schema:
             caseId,
             f.originalname,
             f.filename,
-            f.path,
+            storedPath,
             f.size,
             f.mimetype,
             now
@@ -1117,7 +1127,7 @@ You MUST reply with a clean, valid JSON object matching this exact schema:
           case_id: caseId,
           original_filename: f.originalname,
           stored_filename: f.filename,
-          file_path: f.path,
+          file_path: storedPath,
           file_size: f.size,
           mime_type: f.mimetype,
           created_at: now,
@@ -1462,7 +1472,7 @@ You MUST reply with a clean, valid JSON object matching this exact schema:
       }
     }
 
-    if (!fs.existsSync(img.file_path)) {
+    if (!isRemoteUrl(img.file_path) && !fs.existsSync(img.file_path)) {
       return { status: 'NOT_FOUND' };
     }
 

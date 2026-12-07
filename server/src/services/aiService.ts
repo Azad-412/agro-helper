@@ -1,5 +1,6 @@
 import { query, queryOne, execute } from '../database/connection.js';
 import { config } from '../config/env.js';
+import { uploadFileToCloudinary } from './cloudinaryService.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -470,6 +471,7 @@ export const aiService = {
             }
           });
 
+          const cloudUrl = await uploadFileToCloudinary(file.path, 'agrohelper/ai_chat', file.mimetype, true);
           const attId = crypto.randomUUID();
           userAttachments.push({
             id: attId,
@@ -480,7 +482,7 @@ export const aiService = {
             stored_filename: file.filename,
             mime_type: file.mimetype,
             file_size: file.size,
-            file_path: file.path,
+            file_path: cloudUrl || file.path,
             created_at: userNow,
             url: `/api/ai/attachments/${attId}`
           });
